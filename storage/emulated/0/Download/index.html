@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Heart & Rose</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background-color: #2e0615;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+let W, H, SC, CX, CY;
+let points = [];
+let idx = 0;
+let roseAngle = 0;
+
+const phrases = [
+  "I love you", "Seni seviyorum", "Te amo", "Je t'aime",
+  "Ich liebe dich", "Ti amo", "Eu te amo", "Я тебя люблю",
+  "사랑해", "愛してる", "我爱你", "Anh yêu em",
+  "Σ' αγαπώ", "Ik hou van jou", "Jag älskar dig", "Kocham cię"
+];
+
+const fillColors = [
+  "#ff2a6d", "#ff4d88", "#ff1a53", "#ff759f",
+  "#ff99bb", "#ff0055", "#ffb3cc", "#ff5c8a"
+];
+
+function heart(a) {
+  const x = 16 * Math.pow(Math.sin(a), 3);
+  const y = (
+    13 * Math.cos(a)
+    - 5 * Math.cos(2 * a)
+    - 2 * Math.cos(3 * a)
+    - Math.cos(4 * a)
+  );
+  // В Canvas ось Y направлена вниз, поэтому инвертируем y
+  return { x: x * SC, y: -y * SC };
+}
+
+function initScene() {
+  const dpr = window.devicePixelRatio || 1;
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  SC = Math.min(W, H) / 44.0;
+  CX = W / 2;
+  CY = H * 0.56;
+
+  points = [];
+  idx = 0;
+
+  // 1. Двойной неоновый контур сердца
+  const layers = [
+    { scale: 1.0, size: Math.max(9, SC * 0.85), col: "#ff3377" },
+    { scale: 0.94, size: Math.max(8, SC * 0.72), col: "#ff85ad" }
+  ];
+
+  for (const layer of layers) {
+    const steps = 110;
+    for (let i = 0; i < steps; i++) {
+      const a = (2 * Math.PI * i) / steps;
+      const h = heart(a);
+      points.push({
+        x: h.x * layer.scale,
+        y: h.y * layer.scale,
+        text: phrases[Math.floor(Math.random() * phrases.length)],
+        color: layer.col,
+        size: layer.size
+      });
+    }
+  }
+
+  // 2. Густое внутреннее заполнение
+  const innerSize = Math.max(7, SC * 0.68);
+  for (let i = 0; i < 4500; i++) {
+    const a = Math.random() * 2 * Math.PI;
+    const scale = Math.pow(Math.random() * 0.92, 0.52);
+    const h = heart(a);
+    const px = h.x * scale;
+    const py = h.y * scale;
+
+    let tooClose = false;
+    for (let j = 0; j < points.length; j++) {
+      const ex = points[j].x;
+      const ey = points[j].y;
+      if (Math.abs(px - ex) < SC * 1.45 && Math.abs(py - ey) < SC * 0.58) {
+        tooClose = true;
+        break;
+      }
+    }
+
+    if (!tooClose) {
+      points.push({
+        x: px,
+        y: py,
+        text: phrases[Math.floor(Math.random() * phrases.length)],
+        color: fillColors[Math.floor(Math.random() * fillColors.length)],
+        size: innerSize
+      });
+    }
+  }
+
+  // Сортируем от центра к краям
+  points.sort((a, b) => (a.x * a.x + a.y * a.y) - (b.x * b.x + b.y * b.y));
+}
+
+function drawRose(angle) {
+  const rx = CX;
+  const ry = CY - SC * 21.5;
+  const rScale = SC * 0.52;
+
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  // Стебель и листья (#39ff88)
+  ctx.lineWidth = Math.max(2, SC * 0.16);
+  ctx.strokeStyle = "#39ff88";
+  ctx.shadowColor = "#39ff88";
+  ctx.shadowBlur = 6;
+
+  ctx.beginPath();
+  ctx.moveTo(rx, ry + rScale * 2.0);
+  ctx.lineTo(rx, ry + rScale * 8.5);
+  ctx.stroke();
+
+  for (const side of [-1, 1]) {
+    const lyBase = ry + rScale * (side === -1 ? 4.6 : 5.5);
+    ctx.beginPath();
+    ctx.moveTo(rx, lyBase);
+    for (let step = 0; step <= 14; step++) {
+      const u = step / 14.0;
+      const lx = rx + side * u * rScale * 4.4;
+      const ly = lyBase - Math.sin(u * Math.PI) * rScale * 1.4 + u * rScale * 0.5;
+      ctx.lineTo(lx, ly);
+    }
+    for (let step = 14; step >= 0; step--) {
+      const u = step / 14.0;
+      const lx = rx + side * u * rScale * 4.4;
+      const ly = lyBase + Math.sin(u * Math.PI) * rScale * 0.9 + u * rScale * 0.5;
+      ctx.lineTo(lx, ly);
+    }
+    ctx.stroke();
+  }
+
+  // Бутон розы (#70e4ff / #1ab2ff)
+  const numPetals = 10;
+  for (let p = 0; p < numPetals; p++) {
+    const tier = p / numPetals;
+    const pAng = angle + p * 2.39996;
+    const rad = rScale * (1.1 + tier * 2.5);
+    const col = tier > 0.5 ? "#70e4ff" : "#1ab2ff";
+
+    ctx.strokeStyle = col;
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 8;
+
+    ctx.beginPath();
+    for (let k = 0; k <= 20; k++) {
+      const t = (k / 20.0) * Math.PI;
+      const localR = rad * Math.sin(t);
+      const theta = pAng + (k / 20.0 - 0.5) * 1.6;
+      const px = rx + localR * Math.cos(theta);
+      const py = ry - (localR * Math.sin(theta) * 0.45 + (1.0 - tier) * rScale * 1.5 - Math.cos(t) * rScale * 0.8);
+      if (k === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function animate() {
+  // Очищаем экран бордовым цветом
+  ctx.fillStyle = "#2e0615";
+  ctx.fillRect(0, 0, W, H);
+
+  // Добавляем по 1 слову за кадр
+  if (idx < points.length) {
+    idx++;
+  }
+
+  // Рисуем все появившиеся фразы сердца
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (let i = 0; i < idx; i++) {
+    const pt = points[i];
+    ctx.font = `bold ${pt.size}px Arial, sans-serif`;
+    ctx.fillStyle = pt.color;
+    ctx.fillText(pt.text, CX + pt.x, CY + pt.y);
+  }
+
+  // Вращаем розу
+  roseAngle += 0.04;
+  drawRose(roseAngle);
+
+  requestAnimationFrame(animate);
+}
+
+window.addEventListener("resize", initScene);
+initScene();
+animate();
+</script>
+</body>
+</html>
